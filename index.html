@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>疯狂三栋锦标赛</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" onload="if(viewSeasonId) renderChart()"></script>
 <style>
   :root {
     --bg: #0d1512;
@@ -194,14 +194,35 @@
   .chk-item input{ accent-color:var(--accent);}
   .chk-item.locked{ opacity:.7; cursor:not-allowed;}
   .badge-cur{ font-size:11px; padding:1px 7px; border-radius:10px; background:rgba(212,175,55,.2); color:var(--accent-soft); margin-left:6px;}
+  /* 赛季颁奖台 */
+  .podium-card{overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 50% 110%,#37472b 0,transparent 58%),linear-gradient(120deg,#132820,#15231c 65%,#20291b);border-color:#52603d;}
+  .podium-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;}
+  .podium-kicker{color:var(--accent-soft);font-size:10px;font-weight:700;letter-spacing:2.2px;}
+  .podium-card h2{font-size:clamp(21px,3vw,30px);margin:3px 0 0;letter-spacing:1px;line-height:1.3;}
+  .podium-season{max-width:46%;font-size:12px;color:#d4dcbf;border:1px solid #546147;border-radius:20px;padding:4px 10px;overflow-wrap:anywhere;}
+  .podium-stage{display:grid;grid-template-columns:1fr 1.08fr 1fr;align-items:end;gap:6px;max-width:680px;margin:12px auto 0;border-bottom:2px solid #68734e;}
+  .podium-place{--metal:#c7d2dc;--step:40px;text-align:center;min-width:0;color:var(--metal);}
+  .podium-place.gold{--metal:#f0d67a;--step:62px;grid-column:2;grid-row:1;}
+  .podium-place.silver{grid-column:1;grid-row:1;}
+  .podium-place.bronze{--metal:#e8ad86;--step:28px;grid-column:3;grid-row:1;}
+  .podium-cup{width:26px;height:26px;display:block;margin:0 auto 4px;}
+  .podium-place strong{display:block;color:var(--text);font-size:clamp(15px,2vw,22px);line-height:1.3;overflow-wrap:anywhere;padding:0 2px;}
+  .podium-place.gold strong{color:#fff0ac;}
+  .podium-place .unawarded{color:var(--text-sub);font-weight:500;font-size:14px;}
+  .podium-place small{display:block;font-size:12px;margin:2px 0 7px;letter-spacing:2px;}
+  .podium-step{height:var(--step);border-top:2px solid var(--metal);border-radius:5px 5px 0 0;background:linear-gradient(180deg,#3e4b43,#26332b);display:grid;place-items:center;font:italic 600 21px/1 Georgia,serif;}
+  .gold .podium-step{background:linear-gradient(180deg,#675c32,#3e4129);}.bronze .podium-step{background:linear-gradient(180deg,#514036,#352f28);}
+  .award-editor{border-top:1px solid var(--border);padding-top:14px;}.award-toggle{display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer;}.award-toggle input{accent-color:var(--accent);width:17px;height:17px;}
+  .award-picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 0;}.award-picks .field{min-width:0;margin:0;}.award-picks select{width:100%;}.award-picks select:disabled,.btn:disabled{opacity:.48;cursor:not-allowed;}.btn:disabled{box-shadow:none;}
+  @media(max-width:520px){.podium-card{padding:16px 12px;}.podium-stage{gap:3px;}.podium-season{font-size:11px;}.award-picks{grid-template-columns:1fr;}}
 </style>
 </head>
 <body>
 <div id="toast" class="toast"></div>
 <div class="wrap">
   <div class="demo-banner" id="demoBanner" style="display:none;">
-    <span>🧪 <b>演示版</b>：已载入线上真实数据的副本，所有改动只保存在本机浏览器，<b>不会影响线上看板</b>。</span>
-    <button class="btn small" id="btnDemoReset">重新载入线上数据</button>
+    <span><b>本地预览</b> · 比赛和名次均为示例，后台改动只保存在本机浏览器。</span>
+    <button class="btn small" id="btnDemoReset">重置示例</button>
   </div>
 
   <header class="topbar">
@@ -216,6 +237,11 @@
   </header>
 
   <div class="season-bar" id="seasonBar"></div>
+
+  <section class="card podium-card" id="podiumCard" aria-labelledby="podiumTitle" hidden>
+    <div class="podium-head"><div><div class="podium-kicker" lang="en">SEASON HONORS</div><h2 id="podiumTitle">赛季颁奖台</h2></div><span class="podium-season" id="podiumSeason"></span></div>
+    <div class="podium-stage" id="podiumStage"></div>
+  </section>
 
   <!-- 1. 总积分变化趋势 -->
   <div class="card">
@@ -327,6 +353,11 @@
         <div class="chk-grid" id="seasonPlayers"></div>
         <div class="hint">🔒 表示该玩家在本赛季已有战绩，不能移出（需先删除其场次）。</div>
       </div>
+      <div class="award-editor">
+        <label class="award-toggle"><input id="seasonEnded" type="checkbox">赛季已结束</label>
+        <div class="hint" id="awardHint"></div>
+        <div class="award-picks" id="awardPicks"></div>
+      </div>
     </div>
     <div class="modal-foot">
       <button class="btn" data-close>取消</button>
@@ -376,9 +407,21 @@
    旧数据（无 seasons）自动迁移：全部玩家与场次归入「S1赛季」。
    ============================================================ */
 
-/* 演示模式：只读线上数据，改动存本机，绝不写 GitHub。正式发布时改为 false */
-const DEMO_MODE = false;
-const DEMO_KEY  = 'scoreboard_demo_v2_data';
+/* 本地预览用独立示例与独立存储，不读取令牌、不访问线上比赛数据。 */
+const DEMO_MODE = location.protocol==='file:' || ['localhost','127.0.0.1','[::1]'].includes(location.hostname) || new URLSearchParams(location.search).get('preview')==='podium';
+const DEMO_KEY = 'scoreboard_podium_preview_v1';
+const AWARDS = [
+  {key:'gold',label:'冠军',rank:1}, {key:'silver',label:'亚军',rank:2}, {key:'bronze',label:'季军',rank:3}
+];
+function previewSeasonData(){
+  const names=['阿岚','小北','林深','星野'];
+  const players=names.map((name,i)=>({id:'demo-p'+i,name,color:PALETTE[i]}));
+  const ids=players.map(p=>p.id);
+  return {version:2,players,rules:[],seasons:[
+    {id:'demo-s1',name:'S1 赛季',playerIds:[...ids],ended:true,awards:{gold:ids[0],silver:ids[1],bronze:ids[2]}},
+    {id:'demo-s2',name:'S2 赛季',playerIds:[...ids],ended:false,awards:{}}
+  ],games:[[6,2,-3,-5],[-2,5,1,-4],[4,-3,2,-3]].map((v,i)=>({id:'demo-g'+i,seasonId:'demo-s1',date:'2026-10-0'+(i+1),ruleIds:[],scores:Object.fromEntries(ids.map((id,j)=>[id,v[j]]))}))};
+}
 
 const TITLE_PREFIX = '疯狂三栋锦标赛';
 /* 扩充至 32 种在暗色背景下可区分的颜色 */
@@ -413,6 +456,7 @@ const Store = {
     if(d.seasons.length===0){
       d.seasons.push({id:'s1', name:'S1赛季', playerIds:d.players.map(p=>p.id)});
     }
+    d.seasons.forEach(s=>{ s.ended=s.ended===true; s.awards=s.ended && s.awards ? s.awards : {}; });
     const firstSid=d.seasons[0].id;
     d.games.forEach(g=>{ if(!g.seasonId) g.seasonId=firstSid; g.ruleIds=g.ruleIds||[]; g.scores=g.scores||{}; });
     // 颜色去重：保留第一个使用者，后来者换成未被占用的颜色
@@ -441,8 +485,12 @@ const Store = {
   },
 
   async load(forceRemote){
-    if(DEMO_MODE && !forceRemote){
-      try{ const raw=localStorage.getItem(DEMO_KEY); if(raw){ this.data=JSON.parse(raw); this._normalize(); return this.data; } }catch(e){}
+    if(DEMO_MODE){
+      let data=null;
+      if(!forceRemote){ try{ data=JSON.parse(localStorage.getItem(DEMO_KEY)); }catch(e){} }
+      this.data=data || previewSeasonData(); this._normalize();
+      if(forceRemote) await this.save();
+      return this.data;
     }
     const remote=await this._fetchRemote();
     if(remote){
@@ -483,16 +531,21 @@ const Store = {
 
   /* —— 赛季 —— */
   seasonById(id){ return this.data.seasons.find(s=>s.id===id); },
-  addSeason(name,playerIds){
-    name=(name||'').trim(); if(!name) return {ok:false,msg:'请输入赛季名称'};
-    if(this.data.seasons.some(s=>s.name===name)) return {ok:false,msg:'该赛季名已存在'};
-    const s={id:uid('s'),name,playerIds:playerIds||[]}; this.data.seasons.push(s); this.save(); return {ok:true,id:s.id};
-  },
-  updateSeason(id,name,playerIds){
+  saveSeason(id,name,playerIds,ended,draft){
     name=(name||'').trim(); if(!name) return {ok:false,msg:'请输入赛季名称'};
     if(this.data.seasons.some(s=>s.name===name && s.id!==id)) return {ok:false,msg:'该赛季名已存在'};
-    const s=this.seasonById(id); if(!s) return {ok:false,msg:'赛季不存在'};
-    s.name=name; s.playerIds=playerIds; this.save(); return {ok:true};
+    const s=id?this.seasonById(id):{id:uid('s')}; if(!s) return {ok:false,msg:'赛季不存在'};
+    const awards={}, used=new Set();
+    if(ended){
+      for(const {key} of AWARDS){
+        const pid=draft[key]; if(!pid) continue;
+        if(!playerIds.includes(pid) || !this.data.players.some(p=>p.id===pid)) return {ok:false,msg:'获奖选手必须是本赛季参赛人员'};
+        if(used.has(pid)) return {ok:false,msg:'同一名选手不能占两个名次'};
+        used.add(pid); awards[key]=pid;
+      }
+    }
+    Object.assign(s,{name,playerIds,ended,awards}); if(!id) this.data.seasons.push(s);
+    this.save(); return {ok:true,id:s.id};
   },
   removeSeason(id){
     if(this.data.seasons.length<=1) return {ok:false,msg:'至少保留一个赛季'};
@@ -513,7 +566,10 @@ const Store = {
   },
   removePlayer(id){
     this.data.players=this.data.players.filter(p=>p.id!==id);
-    this.data.seasons.forEach(s=> s.playerIds=s.playerIds.filter(x=>x!==id));
+    this.data.seasons.forEach(s=>{
+      s.playerIds=s.playerIds.filter(x=>x!==id);
+      AWARDS.forEach(({key})=>{ if(s.awards[key]===id) delete s.awards[key]; });
+    });
     this.data.games.forEach(g=>{ delete g.scores[id]; }); this.save();
   },
   renamePlayer(id,name){
@@ -536,7 +592,11 @@ const Store = {
   ruleById(id){ return this.data.rules.find(r=>r.id===id); },
 
   /* —— 场次 —— */
-  addGame(g){ g.id=uid('g'); this.data.games.push(g); this.save(); return g.id; },
+  addGame(g){
+    const s=this.seasonById(g.seasonId);
+    if(!s || s.ended) return {ok:false,msg:s?'本赛季已结束，不能新增比赛':'赛季不存在'};
+    g.id=uid('g'); this.data.games.push(g); this.save(); return {ok:true,id:g.id};
+  },
   updateGame(id,g){ const i=this.data.games.findIndex(x=>x.id===id); if(i>=0){ g.id=id; this.data.games[i]=g; this.save(); } },
   removeGame(id){ this.data.games=this.data.games.filter(g=>g.id!==id); this.save(); },
   seasonGames(sid){ return this.data.games.filter(g=>g.seasonId===sid).sort((a,b)=> a.date<b.date?-1:a.date>b.date?1:(a.id<b.id?-1:1)); },
@@ -544,13 +604,13 @@ const Store = {
 };
 
 /* ============================= 当前查看的赛季 ============================= */
-const SEASON_KEY='scoreboard_view_season';
+const SEASON_KEY=DEMO_MODE?'scoreboard_podium_preview_season':'scoreboard_view_season';
 let viewSeasonId=null;
 function pickInitialSeason(){
   const fromUrl=new URLSearchParams(location.search).get('season');
   let saved=null; try{ saved=localStorage.getItem(SEASON_KEY); }catch(e){}
   const ss=Store.data.seasons;
-  viewSeasonId = [fromUrl,saved].find(id=>id && ss.some(s=>s.id===id)) || ss[ss.length-1].id;  // 默认最新赛季
+  viewSeasonId = [fromUrl,saved].find(id=>id && ss.some(s=>s.id===id)) || (DEMO_MODE ? ss[0] : ss[ss.length-1]).id;  // 首次预览展示已结算示例，正式环境默认最新赛季
 }
 function setViewSeason(id){
   viewSeasonId=id; try{ localStorage.setItem(SEASON_KEY,id); }catch(e){}
@@ -677,6 +737,7 @@ function renderChart(){
   if(players.length===0||games.length===0){
     box.innerHTML='<div class="empty">本赛季暂无比赛数据，无法生成趋势图</div>'; legend.innerHTML=''; renderChartFilter([]); return;
   }
+  if(typeof Chart==='undefined'){ box.innerHTML='<div class="empty">趋势图组件未加载，积分榜和颁奖台仍可使用</div>'; legend.textContent=''; renderChartFilter([]); return; }
   box.innerHTML='<canvas id="trendChart"></canvas>';
   const labels=['起点'].concat(games.map(g=>{ const ic=ruleIconsOf(g); return ic? g.date+' '+ic : g.date; }));
   const datasets=players.map(p=>{
@@ -728,7 +789,19 @@ function renderDetail(){
   area.innerHTML=html;
 }
 
-function renderAll(){ renderHeader(); renderChart(); renderRank(); renderDetail(); }
+function renderPodium(){
+  const s=curSeason(), card=document.getElementById('podiumCard'), stage=document.getElementById('podiumStage');
+  card.hidden=!s.ended;
+  if(!s.ended){ stage.replaceChildren(); return; }
+  document.getElementById('podiumSeason').textContent=s.name+' · 已结束';
+  const players=Store.seasonPlayers(s.id);
+  const cup='<svg class="podium-cup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v5c0 4-2 6-5 6s-5-2-5-6zM7 5H3v2a4 4 0 0 0 5 4m9-6h4v2a4 4 0 0 1-5 4m-4 3v4m-4 3h8m-6-3h4l1 3H9z"/></svg>';
+  stage.innerHTML=AWARDS.map(({key,label,rank})=>{
+    const player=players.find(p=>p.id===s.awards[key]);
+    return `<div class="podium-place ${key}">${key==='gold'?cup:''}<strong class="${player?'':'unawarded'}">${player?escapeHtml(player.name):'待公布'}</strong><small>${label}</small><div class="podium-step" aria-hidden="true">0${rank}</div></div>`;
+  }).join('');
+}
+function renderAll(){ renderHeader(); renderPodium(); renderRank(); renderDetail(); renderChart(); }
 
 /* ============================= 后台 ============================= */
 const ADMIN_PW='admin';
@@ -738,7 +811,7 @@ document.querySelectorAll('[data-close]').forEach(el=> el.onclick=e=> e.target.c
 
 document.getElementById('btnAdmin').onclick=()=>{
   document.getElementById('tokenField').style.display = DEMO_MODE?'none':'';
-  const has=!!getToken();
+  const has=!DEMO_MODE && !!getToken();
   document.getElementById('tokenHint').textContent = has? '✅ 已保存令牌，可直接登录（留空即用已存令牌）。如需更换可重新粘贴。' : '首次需粘贴一次，之后仅存本机浏览器，无需再填。访客无需填写。';
   document.getElementById('tokenInput').placeholder = has ? '（已保存，无需再填）' : 'ghp_ 开头，用于保存数据到云端';
   openMask('loginMask'); setTimeout(()=>document.getElementById('pwInput').focus(),50);
@@ -748,8 +821,8 @@ document.getElementById('btnRefresh').onclick=async ()=>{
   toast('刷新中…'); await Store.load(); renderAll(); if(document.getElementById('adminMask').classList.contains('show')) renderAdmin(); toast('已刷新');
 };
 document.getElementById('btnDemoReset').onclick=async ()=>{
-  if(!confirm('丢弃本机的演示改动，重新载入线上最新数据？')) return;
-  toast('载入中…'); await Store.load(true); pickInitialSeason(); renderAll(); toast('已载入线上最新数据');
+  if(!confirm('丢弃本机的预览改动，恢复初始示例？')) return;
+  await Store.load(true); setViewSeason(Store.data.seasons[0].id); toast('已恢复示例');
 };
 document.getElementById('btnLogin').onclick=async ()=>{
   const pw=document.getElementById('pwInput').value;
@@ -793,7 +866,7 @@ function renderSeasonList(){
   list.innerHTML=Store.data.seasons.map(s=>{
     const n=Store.data.games.filter(g=>g.seasonId===s.id).length;
     return `<div class="prow"><span class="icon">🏁</span><span class="pn">${escapeHtml(s.name)}${s.id===viewSeasonId?'<span class="badge-cur">当前</span>':''}
-      <span class="hint" style="display:block;margin:2px 0 0;">${s.playerIds.length} 名参赛人员 · ${n} 场</span></span>
+      <span class="hint" style="display:block;margin:2px 0 0;">${s.ended?'已结束':'进行中'} · ${s.playerIds.length} 名参赛人员 · ${n} 场</span></span>
       ${s.id!==viewSeasonId?`<button class="btn small" data-view-season="${s.id}">切换到</button>`:''}
       <button class="btn small" data-edit-season="${s.id}">编辑</button>
       <button class="btn danger small" data-del-season="${s.id}">删除</button></div>`;
@@ -821,18 +894,33 @@ function openSeasonModal(id){
     return `<label class="chk-item ${locked?'locked':''}"><input type="checkbox" data-sp="${p.id}" ${checked.has(p.id)||locked?'checked':''} ${locked?'disabled':''}/>
       <span class="pdot" style="margin:0;background:${p.color}"></span>${escapeHtml(p.name)}${locked?' 🔒':''}</label>`;
   }).join('');
+  document.getElementById('seasonEnded').checked=!!s?.ended;
+  renderAwardPicks(s?.awards || {});
   openMask('seasonMask');
 }
-document.getElementById('seasonAll').onclick=()=> document.querySelectorAll('#seasonPlayers [data-sp]').forEach(c=>c.checked=true);
-document.getElementById('seasonNone').onclick=()=> document.querySelectorAll('#seasonPlayers [data-sp]').forEach(c=>{ if(!c.disabled) c.checked=false; });
+function awardDraft(){ return Object.fromEntries([...document.querySelectorAll('#awardPicks select')].map(el=>[el.dataset.award,el.value])); }
+function renderAwardPicks(draft=awardDraft()){
+  const ended=document.getElementById('seasonEnded').checked;
+  const ids=new Set([...document.querySelectorAll('#seasonPlayers [data-sp]:checked')].map(c=>c.dataset.sp));
+  const players=Store.data.players.filter(p=>ids.has(p.id));
+  const picks=document.getElementById('awardPicks');
+  document.getElementById('awardHint').textContent=ended?'保存后将停止新增比赛。名次可留空，前台会显示「待公布」。':'勾选后才可设置冠亚季军。进行中的赛季不展示颁奖台。';
+  picks.innerHTML=AWARDS.map(({key,label})=>`<div class="field"><label for="award-${key}">${label}</label><select data-award="${key}" id="award-${key}" ${ended?'':'disabled'}><option value="">暂不颁发</option>${players.map(p=>`<option value="${escapeHtml(p.id)}" ${draft[key]===p.id?'selected':''} ${AWARDS.some(a=>a.key!==key && draft[a.key]===p.id)?'disabled':''}>${escapeHtml(p.name)}</option>`).join('')}</select></div>`).join('');
+}
+document.getElementById('awardPicks').onchange=e=>{ const key=e.target.dataset.award; renderAwardPicks(); document.getElementById('award-'+key).focus(); };
+document.getElementById('seasonEnded').onchange=()=>renderAwardPicks();
+document.getElementById('seasonPlayers').onchange=()=>renderAwardPicks();
+document.getElementById('seasonAll').onclick=()=>{ document.querySelectorAll('#seasonPlayers [data-sp]').forEach(c=>c.checked=true); renderAwardPicks(); };
+document.getElementById('seasonNone').onclick=()=>{ document.querySelectorAll('#seasonPlayers [data-sp]').forEach(c=>{ if(!c.disabled) c.checked=false; }); renderAwardPicks(); };
 document.getElementById('btnNewSeason').onclick=()=>openSeasonModal(null);
 document.getElementById('btnSaveSeason').onclick=()=>{
   const name=document.getElementById('seasonName').value;
   const ids=[...document.querySelectorAll('#seasonPlayers [data-sp]')].filter(c=>c.checked).map(c=>c.dataset.sp);
-  let r;
-  if(editingSeasonId) r=Store.updateSeason(editingSeasonId,name,ids);
-  else { r=Store.addSeason(name,ids); if(r.ok) viewSeasonId=r.id; }
+  const ended=document.getElementById('seasonEnded').checked;
+  if(!ended && editingSeasonId && Store.seasonById(editingSeasonId)?.ended && !confirm('重新开放本赛季？保存后将清空该季颁奖名次，并恢复新增比赛。')) return;
+  const r=Store.saveSeason(editingSeasonId,name,ids,ended,awardDraft());
   if(!r.ok){ toast(r.msg); return; }
+  if(!editingSeasonId) viewSeasonId=r.id;
   closeMask('seasonMask'); hiddenPlayers.clear(); renderAll(); renderAdmin(); toast(editingSeasonId?'已保存':'已新建赛季并切换过去');
 };
 
@@ -878,7 +966,9 @@ document.getElementById('newRuleName').addEventListener('keydown',e=>{ if(e.key=
 function renderAdminGameList(){
   const box=document.getElementById('adminGameList');
   const games=Store.seasonGames(viewSeasonId).slice().reverse();
-  if(games.length===0){ box.innerHTML='<div class="empty">本赛季还没有比赛记录，点上方“录入一场”</div>'; return; }
+  const ended=curSeason().ended, btn=document.getElementById('btnNewGame');
+  btn.disabled=ended; btn.textContent=ended?'赛季已结束 · 不可新增比赛':'+ 录入一场';
+  if(games.length===0){ box.innerHTML=`<div class="empty">${ended?'本赛季没有比赛记录':'本赛季还没有比赛记录，点上方“录入一场”'}</div>`; return; }
   box.innerHTML=games.map(g=>{
     const mvp=new Set(mvpIdsOf(g));
     const parts=Store.data.players.filter(p=>g.scores[p.id]!==undefined).map(p=>`${escapeHtml(p.name)} ${Number(g.scores[p.id])>0?'+':''}${g.scores[p.id]}${mvp.has(p.id)?'🏆':''}`).join('，');
@@ -898,11 +988,13 @@ function renderAdminGameList(){
 }
 
 // —— 录入/编辑场次 ——
-let editingGameId=null;
+let editingGameId=null, gameFormSeasonId=null;
 function openGameModal(id){
   editingGameId=id||null;
   const g=id?Store.data.games.find(x=>x.id===id):null;
   const sid=g?g.seasonId:viewSeasonId, season=Store.seasonById(sid);
+  if(!season || (!id && season.ended)){ toast('本赛季无法新增比赛'); return; }
+  gameFormSeasonId=sid;
   document.getElementById('gameModalTitle').textContent=id?'编辑场次':'录入一场';
   document.getElementById('gameSeasonName').textContent=season?season.name:'';
   document.getElementById('gameDate').value=g?g.date:new Date().toISOString().slice(0,10);
@@ -942,8 +1034,9 @@ document.getElementById('btnSaveGame').onclick=()=>{
   document.querySelectorAll('#scoreInputList [data-chk]').forEach(chk=>{ if(chk.checked){ const inp=document.querySelector(`#scoreInputList [data-score="${chk.dataset.chk}"]`); scores[chk.dataset.chk]=inp.value===''?0:Number(inp.value); any=true; } });
   if(!any){toast('请至少勾选一名参与玩家');return;}
   const old=editingGameId?Store.data.games.find(x=>x.id===editingGameId):null;
-  const payload={seasonId:old?old.seasonId:viewSeasonId,date,ruleIds,scores};
-  if(editingGameId)Store.updateGame(editingGameId,payload); else Store.addGame(payload);
+  const payload={seasonId:old?old.seasonId:gameFormSeasonId,date,ruleIds,scores};
+  if(editingGameId) Store.updateGame(editingGameId,payload);
+  else { const r=Store.addGame(payload); if(!r.ok){toast(r.msg);return;} }
   closeMask('gameMask'); renderAdmin(); renderAll(); toast('已保存');
 };
 
