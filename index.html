@@ -666,9 +666,13 @@ const SORT_COLS=[
   {key:'total', label:'总积分',   firstDir:'desc'}
 ];
 let rankSort={key:'rate',dir:'desc'};   // 默认按胜率由高到低
-// 七筒在趋势图与排行榜使用专属色，其他视图仍使用选手资料中的颜色。
+// 专属色仅用于趋势图与排行榜，其余视图保留选手资料中的颜色。
+const standingsColors = new Map([
+  ['p1786295225239860', '#EED7D8'], // 七筒
+  ['p1787420220449609', '#9E9E9E']  // 奇哥
+]);
 function standingsColor(player){
-  return player.id==='p1786295225239860' ? '#EED7D8' : player.color;
+  return standingsColors.get(player.id) ?? player.color;
 }
 function renderRank(){
   const {players,stat}=computeStats();
