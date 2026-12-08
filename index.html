@@ -666,6 +666,10 @@ const SORT_COLS=[
   {key:'total', label:'总积分',   firstDir:'desc'}
 ];
 let rankSort={key:'rate',dir:'desc'};   // 默认按胜率由高到低
+// 七筒在趋势图与排行榜使用专属色，其他视图仍使用选手资料中的颜色。
+function standingsColor(player){
+  return player.id==='p1786295225239860' ? '#EED7D8' : player.color;
+}
 function renderRank(){
   const {players,stat}=computeStats();
   const area=document.getElementById('rankArea');
@@ -688,7 +692,7 @@ function renderRank(){
     const avg=Math.round(it.avg*10)/10;
     html+=`<tr>
       <td><span class="rank-no ${rkCls}">${rank}</span></td>
-      <td class="name-cell"><span class="pdot" style="background:${it.p.color}"></span><b>${escapeHtml(it.p.name)}</b>${it.mvp?`<span class="hint" style="margin-left:6px;">🏆×${it.mvp}</span>`:''}</td>
+      <td class="name-cell"><span class="pdot" style="background:${standingsColor(it.p)}"></span><b>${escapeHtml(it.p.name)}</b>${it.mvp?`<span class="hint" style="margin-left:6px;">🏆×${it.mvp}</span>`:''}</td>
       <td>${it.plays}</td>
       <td style="color:var(--win);font-weight:600;">${it.win}</td>
       <td style="color:var(--lose);font-weight:600;">${it.lose}</td>
@@ -716,7 +720,7 @@ function renderChartFilter(players){
   const box=document.getElementById('chartFilter');
   document.getElementById('chartBulk').style.display = players.length ? '' : 'none';
   if(!players.length){ box.innerHTML=''; return; }
-  box.innerHTML=players.map(p=>`<span class="pchip ${hiddenPlayers.has(p.id)?'off':''}" data-fp="${p.id}"><span class="d" style="background:${p.color}"></span>${escapeHtml(p.name)}</span>`).join('');
+  box.innerHTML=players.map(p=>`<span class="pchip ${hiddenPlayers.has(p.id)?'off':''}" data-fp="${p.id}"><span class="d" style="background:${standingsColor(p)}"></span>${escapeHtml(p.name)}</span>`).join('');
   document.getElementById('fAll').onclick=()=>{ hiddenPlayers.clear(); applyChartVisibility(players); };
   document.getElementById('fNone').onclick=()=>{ players.forEach(p=>hiddenPlayers.add(p.id)); applyChartVisibility(players); };
   box.querySelectorAll('[data-fp]').forEach(el=> el.onclick=()=>{
@@ -743,7 +747,8 @@ function renderChart(){
   const datasets=players.map(p=>{
     let cum=0; const pts=[0];
     games.forEach(g=>{ cum+= g.scores[p.id]!==undefined?Number(g.scores[p.id]):0; pts.push(cum); });
-    return {label:p.name,data:pts,borderColor:p.color,backgroundColor:p.color,tension:.3,borderWidth:2.5,pointRadius:3.5,pointHoverRadius:6,fill:false,hidden:hiddenPlayers.has(p.id)};
+    const color=standingsColor(p);
+    return {label:p.name,data:pts,borderColor:color,backgroundColor:color,tension:.3,borderWidth:2.5,pointRadius:3.5,pointHoverRadius:6,fill:false,hidden:hiddenPlayers.has(p.id)};
   });
   chart=new Chart(document.getElementById('trendChart'),{ type:'line', data:{labels,datasets},
     options:{ responsive:true, maintainAspectRatio:false, interaction:{mode:'index',intersect:false},
